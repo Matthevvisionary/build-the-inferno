@@ -15,6 +15,7 @@ const CIRCLE_RADIUS = 58
 const CIRCLE_LIFETIME = 3800
 const SPAWN_INTERVAL = 1800
 const MAX_ACTIVE = 2
+const MENU_ITEMS = ['Placeholder 1', 'Placeholder 2', 'Placeholder 3', 'Placeholder 4', 'Placeholder 5']
 
 let nextId = 0
 
@@ -31,10 +32,11 @@ function CircleTarget({
 }) {
   const [age, setAge] = useState(0)
   const rafRef = useRef<number>(undefined)
-  const startRef = useRef(performance.now())
+  const startRef = useRef(0)
   const missedRef = useRef(false)
 
   useEffect(() => {
+    startRef.current = performance.now()
     const tick = () => {
       const elapsed = performance.now() - startRef.current
       setAge(elapsed)
@@ -142,7 +144,7 @@ function CircleTarget({
   )
 }
 
-function HitBurst({ x, y, id }: { x: number; y: number; id: number }) {
+function HitBurst({ x, y }: { x: number; y: number }) {
   return (
     <div className="absolute pointer-events-none z-40" style={{ left: x, top: y }}>
       <svg
@@ -172,6 +174,8 @@ export default function Index() {
   const [circles, setCircles] = useState<Circle[]>([])
   const [score, setScore] = useState(0)
   const [combo, setCombo] = useState(0)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [selectedMenuIndex, setSelectedMenuIndex] = useState(0)
   const [bursts, setBursts] = useState<{ id: number; x: number; y: number }[]>([])
   const [glowDisplay, setGlowDisplay] = useState(0)
   const intensityRef = useRef(0)
@@ -194,6 +198,7 @@ export default function Index() {
   // Circle spawner
   useEffect(() => {
     const spawnCircle = () => {
+      if (menuOpen) return
       const active = circlesRef.current.filter((c) => !c.hit && !c.miss).length
       if (active >= MAX_ACTIVE) return
       const margin = 230
@@ -207,7 +212,38 @@ export default function Index() {
     spawnCircle()
     const iv = setInterval(spawnCircle, SPAWN_INTERVAL)
     return () => clearInterval(iv)
-  }, [])
+  }, [menuOpen])
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key.toLowerCase() === 'm') {
+        event.preventDefault()
+        setMenuOpen((open) => !open)
+        return
+      }
+
+      if (!menuOpen) return
+
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        setMenuOpen(false)
+        return
+      }
+
+      if (event.key === 'ArrowDown' || event.key === 's' || event.key === 'S') {
+        event.preventDefault()
+        setSelectedMenuIndex((index) => (index + 1) % MENU_ITEMS.length)
+      }
+
+      if (event.key === 'ArrowUp' || event.key === 'w' || event.key === 'W') {
+        event.preventDefault()
+        setSelectedMenuIndex((index) => (index - 1 + MENU_ITEMS.length) % MENU_ITEMS.length)
+      }
+    }
+
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [menuOpen])
 
   const handleHit = useCallback((id: number) => {
     const circle = circlesRef.current.find((c) => c.id === id)
@@ -294,7 +330,7 @@ export default function Index() {
 
       {/* Hit bursts */}
       {bursts.map((b) => (
-        <HitBurst key={b.id} id={b.id} x={b.x} y={b.y} />
+        <HitBurst key={b.id} x={b.x} y={b.y} />
       ))}
 
       {/* Score HUD */}
@@ -387,6 +423,57 @@ export default function Index() {
         </div>
       )}
 
+      {menuOpen && (
+        <div className="absolute inset-0 z-[80] flex items-center justify-center px-6" style={{ cursor: 'default' }}>
+          <div
+            className="absolute inset-0"
+            style={{
+              background:
+                'radial-gradient(ellipse 58% 46% at 50% 48%, rgba(10,10,10,0.52) 0%, rgba(0,0,0,0.72) 55%, rgba(0,0,0,0.86) 100%)',
+              backdropFilter: 'brightness(0.38) saturate(0.8)',
+            }}
+          />
+
+          <div className="relative z-10 flex w-full max-w-[620px] flex-col items-center gap-3">
+            <div
+              className="mb-2 text-center text-4xl uppercase sm:text-5xl"
+              style={{
+                fontFamily: "'Metal Mania', cursive",
+                color: 'rgba(226,226,226,0.95)',
+                textShadow:
+                  '0 2px 0 rgba(0,0,0,0.95), 0 0 18px rgba(255,120,20,0.35), 0 0 2px rgba(255,255,255,0.9)',
+                letterSpacing: '0.08em',
+              }}
+            >
+              Menu
+            </div>
+
+            {MENU_ITEMS.map((item, index) => {
+              const selected = selectedMenuIndex === index
+
+              return (
+                <div
+                  key={item}
+                  className={`inferno-menu-item-wrap ${selected ? 'inferno-menu-item-wrap--selected' : ''}`}
+                >
+                  <button
+                    type="button"
+                    className={`inferno-menu-item ${selected ? 'inferno-menu-item--selected' : ''}`}
+                    onMouseEnter={() => setSelectedMenuIndex(index)}
+                    onClick={() => setSelectedMenuIndex(index)}
+                    aria-current={selected ? 'true' : undefined}
+                  >
+                    <span className="inferno-menu-item__trim" />
+                    <span className="inferno-menu-item__label">{item}</span>
+                    <span className="inferno-menu-item__shine" />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+
       <style>{`
         @keyframes burst {
           0%   { transform: scale(0.15); opacity: 1; }
@@ -400,6 +487,154 @@ export default function Index() {
         @keyframes fadeIn {
           from { opacity: 0; }
           to   { opacity: 1; }
+        }
+        @keyframes infernoGlow {
+          0%, 100% {
+            opacity: 0.86;
+            transform: translateX(10px) scale(1.04, 1.06);
+            filter: blur(24px);
+          }
+          50% {
+            opacity: 1;
+            transform: translateX(10px) scale(1.1, 1.16);
+            filter: blur(34px);
+          }
+        }
+        .inferno-menu-item-wrap {
+          position: relative;
+          width: min(100%, 520px);
+          isolation: isolate;
+        }
+        .inferno-menu-item-wrap::before {
+          content: '';
+          position: absolute;
+          inset: -30px -70px;
+          z-index: 0;
+          border-radius: 999px;
+          background:
+            radial-gradient(ellipse 54% 28% at 50% 50%, rgba(255,205,72,0.52) 0%, rgba(255,82,0,0.74) 34%, rgba(226,18,0,0.54) 62%, rgba(116,0,0,0.28) 78%, transparent 100%);
+          opacity: 0;
+          pointer-events: none;
+        }
+        .inferno-menu-item-wrap--selected::before {
+          animation: infernoGlow 1.35s ease-in-out infinite;
+        }
+        .inferno-menu-item {
+          position: relative;
+          z-index: 2;
+          width: 100%;
+          min-height: 58px;
+          padding: 0 70px;
+          border: 0;
+          color: rgba(18, 18, 18, 0.98);
+          clip-path: polygon(6% 0, 94% 0, 100% 50%, 94% 100%, 6% 100%, 0 50%);
+          background:
+            linear-gradient(180deg, rgba(255,255,255,0.65) 0%, rgba(146,150,154,0.9) 18%, rgba(57,59,62,0.96) 47%, rgba(210,214,216,0.95) 54%, rgba(88,90,94,0.98) 76%, rgba(226,229,230,0.9) 100%);
+          box-shadow:
+            inset 0 2px 1px rgba(255,255,255,0.86),
+            inset 0 -3px 5px rgba(0,0,0,0.62),
+            0 10px 20px rgba(0,0,0,0.45);
+          font-family: 'Metal Mania', cursive;
+          font-size: clamp(1.28rem, 3.2vw, 2.05rem);
+          letter-spacing: 0.06em;
+          text-transform: uppercase;
+          text-shadow:
+            0 1px 0 rgba(255,255,255,0.58),
+            0 -1px 0 rgba(0,0,0,0.82);
+          transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
+        }
+        .inferno-menu-item::before {
+          content: '';
+          position: absolute;
+          inset: 4px 8px;
+          clip-path: polygon(5.2% 0, 94.8% 0, 100% 50%, 94.8% 100%, 5.2% 100%, 0 50%);
+          background:
+            linear-gradient(90deg, rgba(0,0,0,0.38), transparent 18%, transparent 82%, rgba(0,0,0,0.38)),
+            repeating-linear-gradient(100deg, rgba(255,255,255,0.2) 0 1px, transparent 1px 16px);
+          opacity: 0.72;
+          pointer-events: none;
+        }
+        .inferno-menu-item::after {
+          content: '';
+          position: absolute;
+          inset: 0;
+          clip-path: polygon(6% 0, 94% 0, 100% 50%, 94% 100%, 6% 100%, 0 50%);
+          border: 2px solid rgba(245,248,250,0.42);
+          box-shadow: inset 0 0 0 1px rgba(0,0,0,0.7);
+          pointer-events: none;
+        }
+        .inferno-menu-item:hover,
+        .inferno-menu-item--selected {
+          transform: translateX(10px) scale(1.035);
+          color: rgba(255, 244, 214, 0.98);
+          background:
+            linear-gradient(180deg, rgba(255,206,102,0.98) 0%, rgba(255,95,0,0.98) 18%, rgba(190,25,0,0.98) 48%, rgba(255,168,26,0.98) 55%, rgba(242,48,0,0.98) 77%, rgba(255,104,0,0.96) 100%);
+          box-shadow:
+            inset 0 2px 1px rgba(255,255,255,0.8),
+            inset 0 -3px 8px rgba(72,10,0,0.72),
+            0 12px 28px rgba(0,0,0,0.58);
+        }
+        .inferno-menu-item:hover::before,
+        .inferno-menu-item--selected::before {
+          background:
+            linear-gradient(90deg, rgba(110,20,0,0.5), transparent 16%, transparent 84%, rgba(110,20,0,0.5)),
+            repeating-linear-gradient(100deg, rgba(255,235,160,0.2) 0 1px, transparent 1px 14px);
+          opacity: 0.74;
+        }
+        .inferno-menu-item:hover::after,
+        .inferno-menu-item--selected::after {
+          border-color: rgba(255,231,129,0.96);
+          box-shadow:
+            inset 0 0 0 1px rgba(96,18,0,0.72),
+            inset 0 0 8px rgba(255,62,0,0.86),
+            0 0 4px rgba(255,246,178,0.98),
+            0 0 10px rgba(255,84,0,0.98),
+            0 0 24px rgba(255,28,0,0.9),
+            0 0 44px rgba(190,0,0,0.66);
+        }
+        .inferno-menu-item:hover .inferno-menu-item__label,
+        .inferno-menu-item--selected .inferno-menu-item__label {
+          text-shadow:
+            0 1px 0 rgba(90,18,0,0.95),
+            0 -1px 0 rgba(255,255,255,0.36),
+            0 0 4px rgba(255,246,198,0.92),
+            0 0 10px rgba(255,112,0,0.95),
+            0 0 20px rgba(255,38,0,0.78);
+        }
+        .inferno-menu-item__trim {
+          position: absolute;
+          inset: 8px 18px;
+          clip-path: polygon(5.5% 0, 94.5% 0, 100% 50%, 94.5% 100%, 5.5% 100%, 0 50%);
+          border-top: 1px solid rgba(255,255,255,0.55);
+          border-bottom: 1px solid rgba(0,0,0,0.72);
+          pointer-events: none;
+        }
+        .inferno-menu-item__label {
+          position: relative;
+          z-index: 2;
+        }
+        .inferno-menu-item__shine {
+          position: absolute;
+          inset: 0;
+          background:
+            linear-gradient(100deg, transparent 0%, rgba(255,255,255,0.36) 38%, transparent 48%),
+            radial-gradient(circle at 86% 48%, rgba(255,255,255,0.45), transparent 12%);
+          mix-blend-mode: screen;
+          opacity: 0.42;
+          pointer-events: none;
+        }
+        .inferno-menu-item:hover .inferno-menu-item__shine,
+        .inferno-menu-item--selected .inferno-menu-item__shine {
+          background:
+            linear-gradient(100deg, transparent 0%, rgba(255,255,230,0.34) 34%, rgba(255,238,160,0.2) 43%, transparent 55%),
+            radial-gradient(circle at 86% 48%, rgba(255,240,160,0.8), transparent 13%);
+          opacity: 0.48;
+        }
+        @media (max-width: 520px) {
+          .inferno-menu-item {
+            min-height: 52px;
+            padding: 0 42px;
+          }
         }
       `}</style>
     </div>
